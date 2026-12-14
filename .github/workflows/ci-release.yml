@@ -25,9 +25,10 @@ jobs:
           node-version: "22"
       - name: Python syntax & unit tests
         run: |
-          python3 -m py_compile server.py routes.py http_pool.py dfw_flow.py owners.py satellites.py
+          python3 -m py_compile server.py routes.py http_pool.py dfw_flow.py owners.py satellites.py gateway.py
           python3 tests/routes.test.py
           python3 tests/server.test.py
+          python3 tests/gateway.test.py
       - name: JavaScript syntax & unit tests
         run: |
           for f in static/*.js; do node --check "$f"; done

@@ -1,0 +1,73 @@
+# OverMyHouse as a multi-location web service.
+#
+# Visitors pick any spot on Earth on the landing page and get a live view at /at/<lat>,<lon>/.
+# Each location runs its own copy of the app inside this one container, which starts on first visit
+# and stops after STATION_IDLE_SEC with no viewers.
+#
+# Dockhand: create a Git stack from this repo, branch `main`, compose path `compose.web.yaml`,
+# and set any of the variables below as stack variables (they override these defaults).
+# Plain Docker:  docker compose -f compose.web.yaml up -d --build
+services:
+  overmyhouse-web:
+    build: .
+    image: overmyhouse-web:local
+    container_name: overmyhouse-web
+    command: ["python", "gateway.py"]
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-8795}:8080"
+    environment:
+      SITE_TITLE: ${SITE_TITLE:-OverMyHouse}
+      # Capacity & lifecycle
+      MAX_STATIONS: ${MAX_STATIONS:-8}                # live locations at once (~35 MB RAM each)
+      STATION_IDLE_SEC: ${STATION_IDLE_SEC:-600}      # stop a location this long after its last viewer leaves
+      STATION_DATA_TTL_DAYS: ${STATION_DATA_TTL_DAYS:-30}   # forget locations nobody opened in this many days
+      SPAWN_LIMIT_PER_IP: ${SPAWN_LIMIT_PER_IP:-6}    # new locations one visitor can start per 10 min
+      COORD_DECIMALS: ${COORD_DECIMALS:-2}            # 2 ≈ 1 km rounding; nearby visitors share a view
+      # 0 = read-only stations (recommended for a public site). 1 = anyone can edit the watch list /
+      # room rotation for a location. Drive-time API keys are always blocked on the shared server.
+      STATION_EDITS: ${STATION_EDITS:-0}
+      HUB_AUTO_MI: ${HUB_AUTO_MI:-60}                 # auto-pick the nearest major airport within this range
+      # Set to 1 when behind Pangolin / Traefik so per-visitor limits use the real client IP.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      # Place search (OpenStreetMap Nominatim, ≤1 req/s, cached) and ground elevation (Open-Meteo).
+      GEOCODER: ${GEOCODER:-nominatim}                # nominatim | off
+      GEOCODER_EMAIL: ${GEOCODER_EMAIL:-}             # Nominatim asks for a contact address
+      ELEVATION: ${ELEVATION:-open-meteo}             # open-meteo | off
+      # Passed to every location's app
+      UNITS: ${UNITS:-imperial}
+      RADAR_PROVIDER: ${RADAR_PROVIDER:-auto}
+      POLL_SEC: ${POLL_SEC:-10}
+      TZ: ${TZ:-America/Chicago}
+      # Optional: free adsb.lol key for higher daily limits. Either set ADSB_LOL_API_KEY as a
+      # (Dockhand-encrypted) stack variable, or use the Docker secret block at the bottom of this file.
+      ADSB_LOL_API_KEY: ${ADSB_LOL_API_KEY:-}
+      # Optional: use your own RTL-SDR receiver for locations within LOCAL_ADSB_RANGE_MI of it
+      # (falls back to the public feeds if it's unreachable).
+      LOCAL_ADSB_URL: ${LOCAL_ADSB_URL:-}
+      LOCAL_ADSB_LAT: ${LOCAL_ADSB_LAT:-}
+      LOCAL_ADSB_LON: ${LOCAL_ADSB_LON:-}
+      LOCAL_ADSB_RANGE_MI: ${LOCAL_ADSB_RANGE_MI:-40}
+    volumes:
+      - overmyhouse-web-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${MEM_LIMIT:-512m}
+    pids_limit: 512
+    # --- Docker secret for the adsb.lol key (optional). Uncomment these lines and the `secrets:`
+    # block below, put the key in the file, and leave ADSB_LOL_API_KEY empty.
+    #   ADSB_LOL_API_KEY_FILE: /run/secrets/adsb_lol_api_key   # (add under environment:)
+    # secrets:
+    #   - adsb_lol_api_key
+
+volumes:
+  overmyhouse-web-data:
+
+# secrets:
+#   adsb_lol_api_key:
+#     file: /opt/stacks/secrets/adsb_lol_api_key.txt

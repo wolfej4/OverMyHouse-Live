@@ -73,6 +73,16 @@ body.flip-x.flip-y { transform: scale(-1, -1); }
   padding: .15rem .42rem; border-radius: .35rem;
   background: rgba(8, 14, 24, .58); border: 1px solid rgba(148, 170, 210, .14);
 }
+/* multi-location gateway: "you're looking at" place chip (hidden when served standalone) */
+.hud-place {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: .4rem; margin-top: .4rem;
+  font-size: clamp(.72rem, 1vw, .84rem); letter-spacing: .04em; color: rgba(200, 216, 240, .9);
+  text-decoration: none; padding: .18rem .5rem; border-radius: .35rem;
+  background: rgba(8, 14, 24, .58); border: 1px solid rgba(148, 170, 210, .18);
+}
+.hud-place:hover, .hud-place:focus-visible { color: #fff; border-color: rgba(200, 216, 240, .5); outline: none; }
+.hud-place .hp-change { color: var(--landing); }
+.hud-place[hidden], body.kiosk .hud-place { display: none; }
 .hud-pills {
   margin: .42rem 0 0; display: flex; flex-wrap: wrap; gap: .32rem; align-items: center;
 }

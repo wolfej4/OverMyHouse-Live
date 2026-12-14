@@ -15,6 +15,45 @@
 
 ---
 
+## 🌍 Multi-Location Web Service (this fork)
+
+This fork adds an optional **gateway** that turns OverMyHouse into a public web service: visitors search for a place, tap **Use my location**, or click a map, then get their own live view at a shareable URL such as `/at/30.76,-86.57/`.
+
+**How it works.** `gateway.py` (stdlib-only, like the rest of the app) serves the location picker and runs a separate copy of the unmodified `server.py` for each location people ask for, proxying to it (Server-Sent Events included). A location starts on first visit and stops `STATION_IDLE_SEC` after its last viewer leaves, so an idle server makes no feed requests. Route, owner and satellite lookups go in one shared cache. Coordinates are rounded to `COORD_DECIMALS` (about 1 km by default), so nearby visitors share one location and one set of feed polls. The nearest major airport within `HUB_AUTO_MI` becomes the home airport automatically, and visitors can pick another one or none. Ground elevation comes from Open-Meteo and place names from OpenStreetMap Nominatim.
+
+### Deploy with Dockhand
+1. **Stacks → Create → Git stack**, repository `https://github.com/wolfej4/OverMyHouse-Live`, branch `main`, compose path **`compose.web.yaml`**.
+2. Add stack variables as needed (all optional): `HOST_PORT` (default `8795`), `GEOCODER_EMAIL`, `ADSB_LOL_API_KEY`, `MAX_STATIONS`, `SITE_TITLE`.
+3. Deploy. Dockhand builds the image from this repo, and data lives in the `overmyhouse-web-data` volume.
+4. Put it behind your reverse proxy (Pangolin/Traefik works; the event stream needs no special settings). **Use my location** only works over HTTPS.
+
+Plain Docker: `docker compose -f compose.web.yaml up -d --build`. Local Python: `DATA_DIR=./data python3 gateway.py`.
+
+### Gateway settings
+| Variable | Default | What it does |
+| :--- | :--- | :--- |
+| `MAX_STATIONS` | `8` | Live locations at once (about 35 MB RAM each). When all are busy, the least recently used idle location makes room; otherwise visitors see a friendly "busy" page. |
+| `STATION_IDLE_SEC` | `600` | Stop a location this long after its last viewer leaves. |
+| `STATION_EDITS` | `0` | `0` = read-only locations (recommended for public use). `1` = visitors can edit the watch list and room rotation of a location they share. Drive-time sources (TomTom / Home Assistant keys) are **always** blocked on the gateway. |
+| `COORD_DECIMALS` | `2` | Coordinate rounding (2 ≈ 1.1 km). |
+| `HUB_AUTO_MI` | `60` | Radius for the automatic home airport. |
+| `SPAWN_LIMIT_PER_IP` | `6` | New locations one visitor can start per 10 minutes. |
+| `TRUST_PROXY` | `1` in compose | Use `X-Forwarded-For` / `X-Forwarded-Host` from your reverse proxy. Set `0` if the port is exposed directly. |
+| `STATION_DATA_TTL_DAYS` | `30` | Delete saved data for locations nobody has opened in this many days (`0` = never). |
+| `GEOCODER` / `GEOCODER_EMAIL` | `nominatim` / — | Place search via OpenStreetMap Nominatim (≤1 request/s, cached for 24 h). `off` = coordinates only. |
+| `ELEVATION` | `open-meteo` | Look up ground elevation for each new location (`off` to skip). |
+| `ADSB_LOL_API_KEY` / `ADSB_LOL_API_KEY_FILE` | — | Optional adsb.lol key, as a variable or a Docker secret file. Strongly recommended for a public site. |
+| `LOCAL_ADSB_URL`, `LOCAL_ADSB_LAT`, `LOCAL_ADSB_LON`, `LOCAL_ADSB_RANGE_MI` | —, —, —, `40` | Use your own receiver's `aircraft.json` for locations within range of it. |
+| `UNITS`, `RADAR_PROVIDER`, `POLL_SEC`, `FETCH_RADIUS_MI`, `DEFAULT_RADIUS_MI`, `OVERHEAD_RADIUS_MI`, `TZ` | as upstream | Passed through to every location. |
+
+Gateway endpoints: `/` (picker), `/at/<lat>,<lon>[,<AIRPORT>|,none]/` (live view; all the usual URL parameters such as `?view=sky&kiosk=1` work), `/healthz` (counts only, never anyone's coordinates).
+
+**Be a good citizen.** Every active location polls the free community ADS-B feeds about every 10 s while someone is watching. Keep `MAX_STATIONS` modest, set an adsb.lol key, and see the etiquette section below.
+
+**Keeping up with upstream.** The single-home app is unchanged apart from small hooks: relative asset URLs, `CACHE_DIR`, `BIND_HOST`, a merge-on-save shared cache, and a `station.js` place chip that does nothing when the app runs standalone. So `git fetch upstream && git merge upstream/main` should apply cleanly. `docker-compose.yml` still runs the original single-home mode.
+
+---
+
 ## 📸 Views at a Glance
 
 ### 1. Ceiling View & Live Sky Observatory (`1`)

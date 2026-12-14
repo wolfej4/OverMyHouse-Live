@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#03050a">
+  <meta name="description" content="Live flights, weather radar, satellites and the night sky over any spot on Earth.">
+  <title>OverMyHouse · What's over you right now?</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/_gw/vendor/fonts.css">
+  <link rel="stylesheet" href="/_gw/vendor/leaflet.css">
+  <link rel="stylesheet" href="/_gw/picker.css">
+</head>
+<body>
+  <div id="pick-map" aria-label="Map: click to choose a location"></div>
+  <div id="vignette" aria-hidden="true"></div>
+
+  <main id="panel">
+    <header>
+      <h1 id="site-title">OverMyHouse</h1>
+      <p class="tag">Live flights, storm radar, satellites and the night sky over any spot on Earth. Pick a place to look up from.</p>
+    </header>
+
+    <form id="search-form" autocomplete="off" role="search">
+      <label for="q">Find a place</label>
+      <div class="search-row">
+        <input id="q" name="q" placeholder="City, address, or 30.76, -86.57" maxlength="120" spellcheck="false">
+        <button type="submit" id="search-btn">Search</button>
+      </div>
+    </form>
+    <div class="or-row">
+      <button type="button" id="locate-btn" class="ghost">◎ Use my location</button>
+      <span class="hint">or click anywhere on the map</span>
+    </div>
+    <p id="msg" role="status" hidden></p>
+    <ul id="results" hidden></ul>
+
+    <section id="chosen" hidden aria-live="polite">
+      <h2>Looking up from</h2>
+      <p id="chosen-label" class="chosen-label"></p>
+      <p id="chosen-coords" class="coords"></p>
+      <label for="hub">Home airport <span class="hint">(arrivals, ETAs and runway flow)</span></label>
+      <select id="hub"></select>
+      <button type="button" id="go-btn" class="go">Show me the sky ›</button>
+      <p class="hint" id="privacy-hint">Coordinates are rounded to about 1 km, and anyone who picks a spot that close sees the same live view.</p>
+    </section>
+
+    <section id="recent-wrap" hidden>
+      <h2>Your recent places</h2>
+      <ul id="recent"></ul>
+    </section>
+
+    <footer>
+      <span id="capacity"></span>
+      <span>Built on <a href="https://github.com/jashsanghvi9/OverMyHouse-Live" target="_blank" rel="noopener">OverMyHouse</a>.
+        Data: adsb.lol (ODbL) · OSM/Nominatim · aviationweather.gov · CelesTrak · RainViewer.</span>
+    </footer>
+  </main>
+
+  <script src="/_gw/vendor/leaflet.js"></script>
+  <script src="/_gw/picker.js"></script>
+</body>
+</html>

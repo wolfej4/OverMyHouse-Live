@@ -19,6 +19,9 @@ HOME_LAT = _require_coord("HOME_LAT")
 HOME_LON = _require_coord("HOME_LON")
 HOME_ELEV_M = float(os.environ.get("HOME_ELEV_M", "200"))
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
+# Location-independent caches (routes, owners, satellites). Defaults to DATA_DIR; the multi-location
+# gateway points every station at one shared folder so lookups are fetched once, not once per location.
+CACHE_DIR = Path(os.environ.get("CACHE_DIR", "").strip() or DATA_DIR)
 STATIC = Path(__file__).parent / "static"
 LOCAL_ADSB_URL = os.environ.get("LOCAL_ADSB_URL", "").strip()
 LOCAL_ADSB_ONLY = os.environ.get("LOCAL_ADSB_ONLY", "0").strip().lower() in ("1", "true", "yes")
@@ -44,6 +47,7 @@ ROUTE_MEM_MAX = int(os.environ.get("ROUTE_MEM_MAX", "2000"))
 OWNER_MEM_MAX = int(os.environ.get("OWNER_MEM_MAX", str(owners_lib.MEM_MAX)))
 START_TIME = time.time()
 PORT = int(os.environ.get("PORT", "8080"))
+BIND_HOST = os.environ.get("BIND_HOST", "0.0.0.0").strip() or "0.0.0.0"
 READ_ONLY = os.environ.get("READ_ONLY", "0").strip().lower() in ("1", "true", "yes")
 
 
@@ -1075,7 +1079,7 @@ def load_nearby_airports(home_lat, home_lon):
 
 
 NEARBY = load_nearby_airports(HOME_LAT, HOME_LON)
-ROUTE_FILE = DATA_DIR / "routes.json"
+ROUTE_FILE = CACHE_DIR / "routes.json"
 route_mem = {}
 route_q, route_qset = [], set()
 route_lock = threading.Lock()
@@ -1116,6 +1120,29 @@ def load_route_cache():
         pass
 
 
+
+def _merge_disk_cache(path, snap, ttl_of):
+    """Fold in fresh entries another process (another gateway station) wrote to a shared cache file."""
+    try:
+        disk = json.loads(path.read_text("utf-8"))
+    except Exception:
+        return snap
+    if not isinstance(disk, dict):
+        return snap
+    now = time.time()
+    out = dict(snap)
+    for k, v in disk.items():
+        if not isinstance(v, dict):
+            continue
+        t = float(v.get("t", 0) or 0)
+        if now - t >= ttl_of(v):
+            continue
+        cur = out.get(k)
+        if cur is None or t > float(cur.get("t", 0) or 0):
+            out[k] = v
+    return out
+
+
 def save_route_cache():
     global route_dirty
     try:
@@ -1123,8 +1150,9 @@ def save_route_cache():
             _prune_route_cache_locked()
             snap = dict(route_mem)
             route_dirty = False
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = ROUTE_FILE.with_suffix(".tmp")
+        snap = _merge_disk_cache(ROUTE_FILE, snap, lambda v: routes_lib.TTL_HIT if v.get("data") else routes_lib.TTL_MISS)
+        ROUTE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = ROUTE_FILE.with_suffix(f".tmp.{os.getpid()}")
         tmp.write_text(json.dumps(snap), "utf-8")
         os.replace(tmp, ROUTE_FILE)
     except Exception as e:
@@ -1319,7 +1347,7 @@ def route_worker():
 
 
 # ---- aircraft registered owner lookup (adsbdb.com primary, hexdb.io fallback) ----
-OWNER_FILE = DATA_DIR / "aircraft_owners.json"
+OWNER_FILE = CACHE_DIR / "aircraft_owners.json"
 owner_mem = {}
 owner_q, owner_qset = [], set()
 owner_lock = threading.Lock()
@@ -1367,8 +1395,9 @@ def save_owner_cache():
             _prune_owner_cache_locked()
             snap = dict(owner_mem)
             owner_dirty = False
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = OWNER_FILE.with_suffix(".tmp")
+        snap = _merge_disk_cache(OWNER_FILE, snap, lambda v: owners_lib.TTL_HIT if v.get("data") else owners_lib.TTL_MISS)
+        OWNER_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = OWNER_FILE.with_suffix(f".tmp.{os.getpid()}")
         tmp.write_text(json.dumps(snap), "utf-8")
         os.replace(tmp, OWNER_FILE)
     except Exception as e:
@@ -1935,7 +1964,7 @@ class H(BaseHTTPRequestHandler):
             return self.js(200, build_meta())
         if path == "/api/satellites":
             last_activity = time.time()
-            return self.js(200, satellites_lib.get_satellites(DATA_DIR, ua=UA))
+            return self.js(200, satellites_lib.get_satellites(CACHE_DIR, ua=UA))
         if path == "/api/radar":
             last_activity = time.time()
             return self.js(200, get_rainviewer_radar())
@@ -2078,7 +2107,7 @@ if __name__ == "__main__":
     if HA_PUSH and HA_URL and HA_TOKEN:
         threading.Thread(target=ha_push_loop, daemon=True).start()
     ThreadingHTTPServer.daemon_threads = True
-    httpd = ThreadingHTTPServer(("0.0.0.0", PORT), H)
+    httpd = ThreadingHTTPServer((BIND_HOST, PORT), H)
 
     def _graceful_shutdown(signum, _frame):
         log(f"received signal {signum}; flushing caches and shutting down")

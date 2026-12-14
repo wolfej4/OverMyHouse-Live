@@ -2,13 +2,13 @@
   "name": "OverMyHouse — Flight Radar, Weather & Sky Observatory",
   "short_name": "OverMyHouse",
   "description": "Live dark radar map, ceiling projector view, 3D backyard viewer, weather radar, and real-time sky observatory.",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#03050a",
   "theme_color": "#03050a",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
